@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>劇本起始機率歷史回測 — Stock Analyzer</title>
+<style>
+:root{--text-primary:#1a1a18;--text-secondary:#5f5e5a;--text-muted:#888780;--text-success:#2f7d32;--text-danger:#c62828;--text-warning:#7a5200;--text-accent:#185fa5;--bg-neutral:#ecebe4;--bg-warning:#fbf0d9;--surface-0:#e3e2da;--surface-1:#ffffff;--border:rgba(0,0,0,.10);--border-strong:rgba(0,0,0,.28);--radius:8px;--page:#f5f4ef;}
+@media (prefers-color-scheme:dark){:root{--text-primary:#ecebe6;--text-secondary:#b4b2a9;--text-muted:#8a8880;--text-success:#7bc47f;--text-danger:#ef8a80;--text-warning:#f2c66d;--text-accent:#7fb3ea;--bg-neutral:#2b2b28;--bg-warning:#3a3020;--surface-0:#3a3a36;--surface-1:#1d1d1b;--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.32);--page:#161615;}}
+*{box-sizing:border-box;}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif;font-size:14px;background:var(--page);color:var(--text-primary);}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px 48px;}
+h1{font-size:18px;margin:0;}
+h2{font-size:15px;margin:1.25rem 0 0.4rem;}
+.sub{font-size:12px;color:var(--text-muted);margin:4px 0 12px;line-height:1.6;}
+a{color:#378ADD;text-decoration:none;font-size:12px;}
+.box{background:var(--surface-1);border:0.5px solid var(--border);border-radius:var(--radius);padding:0.75rem 1rem;margin:0 0 0.75rem;}
+.note{font-size:12px;color:var(--text-secondary);line-height:1.6;}
+button{font-family:inherit;font-size:13px;color:var(--text-primary);background:transparent;border:0.5px solid var(--border-strong);border-radius:var(--radius);cursor:pointer;padding:4px 12px;}
+button.on{background:var(--bg-neutral);font-weight:600;}
+input[type=number]{width:64px;font-family:inherit;font-size:13px;padding:2px 4px;border:0.5px solid var(--border-strong);border-radius:6px;background:var(--surface-1);color:var(--text-primary);}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th,td{padding:5px 4px;text-align:left;border-top:0.5px solid var(--border);vertical-align:top;}
+th{color:var(--text-secondary);font-weight:500;}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;}
+.num{font-variant-numeric:tabular-nums;}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:12px;}
+.params label{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.bar{height:8px;background:var(--surface-0);border-radius:2px;position:relative;flex:1;}
+.bar span{position:absolute;left:0;top:0;bottom:0;border-radius:2px;}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;color:#fff;}
+.scroll{overflow-x:auto;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><h1>劇本起始機率・歷史回測</h1><a href="/scenarios.html">← 劇本推演</a><a href="/">首頁</a></div>
+<p class="sub">用指數自己的完整日線歷史（Yahoo Finance），找出所有「從歷史高點跌了 15–20%、還沒到 20%、又從低點反彈 5% 以上」的時刻——也就是跟現在最像的位置——再看之後各自走成哪一種劇本。</p>
+
+<div id="idx" style="display:flex;gap:6px;margin:0 0 0.75rem;"></div>
+<div id="status" class="box note">載入中…</div>
+
+<div class="box">
+<div style="font-size:13px;font-weight:600;margin-bottom:6px;">條件與分類參數</div>
+<div class="params">
+<label>「像現在」：跌幅至少（%）<input type="number" id="p_d1" value="15" step="1"></label>
+<label>熊市門檻（%）<input type="number" id="p_d2" value="20" step="1"></label>
+<label>自低點反彈至少（%）<input type="number" id="p_b" value="5" step="0.5"></label>
+<label>A：幾個交易日內創新高<input type="number" id="p_aw" value="105" step="5"></label>
+<label>D：幾個交易日內直接破熊市門檻<input type="number" id="p_dw" value="30" step="5"></label>
+<label>雙頂：破底前曾回到高點幾 % 內<input type="number" id="p_t" value="3" step="0.5"></label>
+</div>
+<p class="note" style="margin:8px 0 0;">分類（從「像現在」那天起算）：<b>A</b> 在期限內創新高且沒先跌破熊市門檻；<b>B</b> 沒破熊市門檻、但超過期限才創新高；<b>D</b> 期限內直接跌破熊市門檻；<b>雙頂</b> 先漲回接近前高再跌破熊市門檻；<b>C</b> 其餘跌破熊市門檻的情況（反彈出右肩後才破）。</p>
+</div>
+
+<h2>1. 像現在的歷史時刻，後來走成哪個劇本</h2>
+<div id="res" class="box"></div>
+
+<h2>2. 關卡有沒有用</h2>
+<p class="note" style="margin:0 0 6px;">每段 ≥10% 的回檔中，第一次週收跌破 60 週均線（對應轉換點 1 的週 MA60）、第一次月收跌破 20 月均線（對應轉換點 7 的月 MA20）之後，最後演變成熊市的比例，對照沒跌破的回檔。</p>
+<div id="gates" class="box"></div>
+
+<h2>3. 所有 ≥10% 的回檔</h2>
+<div id="eps" class="box scroll"></div>
+
+<p class="note">注意：樣本是以「回檔次數」計，Nasdaq 100 自 1985 年以來符合條件的次數不多，比例會很敏感；建議機率用加一平滑（每類先給 1 次）壓低極端值。中期趨勢線這類關卡無法通用回測，未納入。僅供研究，不構成投資建議。</p>
+</div>
+<script>
+const KEYS=['A','B','C','T','D'],NAME={A:'A 回檔創高',B:'B 箱型突破',C:'C 頭肩頂',T:'雙頂',D:'D 直接破底'},COL={A:'#00b894',B:'#257de0',C:'#f47230',T:'#ec4647',D:'#6a4ce2'};
+const MODEL=[26,46,16,6,6];
+const SYM={NDX:'^NDX',SPX:'^GSPC'},LBL={NDX:'Nasdaq 100',SPX:'S&P 500'};
+let IDX='NDX';const DATA={};
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
+const pctS=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
+const dstr=t=>{const d=new Date(t);return d.getUTCFullYear()+'/'+(d.getUTCMonth()+1)+'/'+d.getUTCDate();};
+const P=()=>({D1:+document.getElementById('p_d1').value/100,D2:+document.getElementById('p_d2').value/100,B:+document.getElementById('p_b').value/100,AW:+document.getElementById('p_aw').value,DW:+document.getElementById('p_dw').value,T:+document.getElementById('p_t').value/100});
+
+async function load(ix){
+ if(DATA[ix])return DATA[ix];
+ const now=Math.floor(Date.now()/1000);
+ const url=`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(SYM[ix])}?period1=0&period2=${now}&interval=1d`;
+ const r=await fetch('/api/proxy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+ if(!r.ok)throw new Error('HTTP '+r.status);
+ const j=await r.json();const res=j&&j.chart&&j.chart.result&&j.chart.result[0];
+ if(!res)throw new Error('沒有資料');
+ const ts=res.timestamp||[],cl=(res.indicators.quote[0]||{}).close||[];
+ const t=[],c=[];for(let i=0;i<ts.length;i++)if(cl[i]!=null&&cl[i]>0){t.push(ts[i]*1000);c.push(cl[i]);}
+ DATA[ix]={t,c};return DATA[ix];
+}
+
+function episodes(c){
+ const E=[];let pk=0,tr=0;
+ for(let i=1;i<c.length;i++){
+  if(c[i]>c[pk]){if(c[tr]/c[pk]-1<=-0.10)E.push({pk,tr,rec:i});pk=i;tr=i;}
+  else if(c[i]<c[tr])tr=i;
+ }
+ if(c[tr]/c[pk]-1<=-0.10)E.push({pk,tr,rec:null});
+ E.forEach(e=>{e.dd=c[e.tr]/c[e.pk]-1;});
+ return E;
+}
+function analog(c,e,p){
+ const end=e.rec==null?c.length:e.rec;let runMin=c[e.pk];
+ for(let j=e.pk+1;j<end;j++){
+  if(c[j]<runMin)runMin=c[j];
+  const dd=runMin/c[e.pk]-1;
+  if(dd<=-p.D2)return{a:-1,why:'先跌破熊市門檻'};
+  if(dd<=-p.D1&&c[j]>=runMin*(1+p.B))return{a:j,ddAt:dd,bounce:c[j]/runMin-1};
+ }
+ return{a:-1,why:e.dd>-p.D1?'跌幅不到門檻':'沒有反彈到門檻'};
+}
+function outcome(c,e,a,p){
+ const lvl=c[e.pk]*(1-p.D2);let mx=c[a];
+ for(let k=a+1;k<c.length;k++){
+  if(c[k]<=lvl){
+   if(k-a<=p.DW)return{cls:'D',k,days:k-a};
+   if(mx>=c[e.pk]*(1-p.T))return{cls:'T',k,days:k-a};
+   return{cls:'C',k,days:k-a};
+  }
+  if(c[k]>=c[e.pk])return{cls:(k-a<=p.AW?'A':'B'),k,days:k-a};
+  if(c[k]>mx)mx=c[k];
+ }
+ return{cls:null};
+}
+function groupClose(t,c,keyFn){
+ const out=[];let last=null;
+ for(let i=0;i<t.length;i++){const k=keyFn(t[i]);if(k!==last){out.push({i,c:c[i]});last=k;}else{out[out.length-1]={i,c:c[i]};}}
+ return out;
+}
+const wkKey=t=>{const d=new Date(t);const day=(d.getUTCDay()+6)%7;return Math.floor((t-day*864e5)/864e5);};
+const moKey=t=>{const d=new Date(t);return d.getUTCFullYear()*12+d.getUTCMonth();};
+function smaArr(s,n){const o=[];let sum=0;for(let i=0;i<s.length;i++){sum+=s[i].c;if(i>=n)sum-=s[i-n].c;o.push(i>=n-1?sum/n:null);}return o;}
+function gateTest(d,E,series,n,p){
+ const sma=smaArr(series,n);const broke=[],held=[];
+ E.filter(e=>e.rec!=null).forEach(e=>{
+  let sig=null;
+  for(let w=0;w<series.length;w++){const s=series[w];if(s.i<=e.pk)continue;if(s.i>=e.rec)break;if(sma[w]!=null&&s.c<sma[w]){sig=s;break;}}
+  if(sig){
+   const ddAt=sig.c/d.c[e.pk]-1;
+   if(ddAt<=-p.D2)return;
+   let mn=sig.c;for(let k=sig.i;k<e.rec;k++)if(d.c[k]<mn)mn=d.c[k];
+   broke.push({bear:e.dd<=-p.D2,nh:e.rec-sig.i<=126,further:mn/sig.c-1});
+  }else held.push({bear:e.dd<=-p.D2});
+ });
+ return{broke,held};
+}
+const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y);const m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+
+function render(){
+ const d=DATA[IDX];if(!d)return;const p=P();const{t,c}=d;
+ const E=episodes(c);
+ const rows=E.map(e=>{const an=analog(c,e,p);let oc={cls:null};if(an.a>=0)oc=outcome(c,e,an.a,p);return{e,an,oc};});
+ // status
+ const last=E.length?E[E.length-1]:null,n=c.length;
+ let st=`<b>${LBL[IDX]}</b> 資料 ${dstr(t[0])} – ${dstr(t[n-1])}，共 ${n.toLocaleString()} 個交易日，${E.length} 段 ≥10% 回檔。`;
+ const wS=groupClose(t,c,wkKey),mS=groupClose(t,c,moKey),w60=smaArr(wS,60),m20=smaArr(mS,20);
+ const lw=wS.length-1,lm=mS.length-1;
+ if(last&&last.rec==null){
+  let runMin=c[last.pk];for(let j=last.pk;j<n;j++)if(c[j]<runMin)runMin=c[j];
+  const ddNow=c[n-1]/c[last.pk]-1,ddMax=runMin/c[last.pk]-1,bnc=c[n-1]/runMin-1;
+  const match=ddMax<=-p.D1&&ddMax>-p.D2&&bnc>=p.B;
+  st+=`<br>目前：高點 ${dstr(t[last.pk])} 收 ${fmtN(c[last.pk])}，最深跌到 ${fmtN(runMin)}（${pctS(ddMax)}），現在 ${fmtN(c[n-1])}（距高點 ${pctS(ddNow)}，自低點反彈 ${pctS(bnc)}）。`;
+  st+=`<br>${match?'<span style="color:var(--text-success);font-weight:600;">符合「像現在」的條件</span>':'<span style="color:var(--text-warning);font-weight:600;">目前不完全符合設定的條件，可調整上方參數</span>'}。`;
+ }else st+='<br>目前不在 ≥10% 的回檔中（指數在歷史高點附近）。';
+ if(w60[lw]!=null)st+=`<br>週收 ${fmtN(wS[lw].c)} vs 60 週均線 ${fmtN(w60[lw])}：<b>${wS[lw].c>=w60[lw]?'在上':'跌破'}</b>；月收 ${fmtN(mS[lm].c)} vs 20 月均線 ${fmtN(m20[lm])}：<b>${mS[lm].c>=m20[lm]?'在上':'跌破'}</b>（最後一週／月可能尚未收完）。`;
+ document.getElementById('status').innerHTML=st;
+ // results
+ const done=rows.filter(r=>r.oc.cls);const cnt={A:0,B:0,C:0,T:0,D:0};done.forEach(r=>cnt[r.oc.cls]++);
+ const N=done.length;
+ let h='';
+ if(!N)h='<p class="note">在這組參數下沒有符合的歷史樣本，請放寬條件（例如跌幅門檻改 12%、反彈改 3%）。</p>';
+ else{
+  const raw=KEYS.map(k=>cnt[k]/N*100),sm=KEYS.map(k=>(cnt[k]+1)/(N+5)*100);
+  const smR=(()=>{const f=sm.map(x=>Math.floor(x));let r=100-f.reduce((a,b)=>a+b,0);const ord=sm.map((x,i)=>[x-Math.floor(x),i]).sort((a,b)=>b[0]-a[0]);for(let q=0;q<r;q++)f[ord[q][1]]++;return f;})();
+  h+=`<p class="note" style="margin:0 0 8px;">符合條件的歷史時刻：<b>${N}</b> 次${rows.some(r=>r.an.a>=0&&!r.oc.cls)?'（另有進行中的 1 次不計）':''}。</p>`;
+  h+=`<table><tr><th>劇本</th><th class="r">次數</th><th class="r">實際比例</th><th class="r">平滑後</th><th class="r">目前設定</th><th style="width:30%;"></th></tr>`+
+   KEYS.map((k,j)=>`<tr><td><span class="tag" style="background:${COL[k]}">${k==='T'?'雙頂':k}</span> ${k==='T'?'':NAME[k].replace(/^[A-D] /,'')}</td><td class="r">${cnt[k]}</td><td class="r">${raw[j].toFixed(0)}%</td><td class="r"><b>${smR[j]}%</b></td><td class="r">${MODEL[j]}%</td><td><div class="bar"><span style="width:${smR[j]}%;background:${COL[k]}"></span></div></td></tr>`).join('')+`</table>`;
+  const bear=cnt.C+cnt.T+cnt.D;
+  h+=`<p class="note" style="margin:8px 0 0;">合計：沒變成熊市（A＋B）${N-bear} 次（${((N-bear)/N*100).toFixed(0)}%），變成熊市（C＋雙頂＋D）${bear} 次（${(bear/N*100).toFixed(0)}%）。目前設定的熊市合計是 ${MODEL[2]+MODEL[3]+MODEL[4]}%。</p>`;
+  h+=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;"><button id="apply">把「平滑後」套用到劇本頁的起始機率</button><button id="reset">恢復原本設定</button><span id="applied" class="note"></span></div>`;
+  window._smR=smR;
+ }
+ document.getElementById('res').innerHTML=h;
+ const ap=document.getElementById('apply');if(ap)ap.onclick=()=>{try{localStorage.setItem('scenarioCalib',JSON.stringify({v:window._smR,src:LBL[IDX],n:N,at:Date.now()}));document.getElementById('applied').textContent='已套用，重新整理劇本頁就會生效。';}catch(e){document.getElementById('applied').textContent='瀏覽器不允許儲存：'+e.message;}};
+ const rs=document.getElementById('reset');if(rs)rs.onclick=()=>{try{localStorage.removeItem('scenarioCalib');document.getElementById('applied').textContent='已恢復原本的 26／46／16／6／6。';}catch(e){}};
+ // gates
+ const g1=gateTest(d,E,wS,60,p),g2=gateTest(d,E,mS,20,p);
+ const gRow=(lb,g)=>{const b=g.broke,hd=g.held;const pb=b.length?b.filter(x=>x.bear).length/b.length*100:null,ph=hd.length?hd.filter(x=>x.bear).length/hd.length*100:null,nh=b.length?b.filter(x=>x.nh).length/b.length*100:null,mf=med(b.map(x=>x.further));
+  return `<tr><td>${lb}</td><td class="r">${b.length}</td><td class="r"><b>${pb==null?'–':pb.toFixed(0)+'%'}</b></td><td class="r">${nh==null?'–':nh.toFixed(0)+'%'}</td><td class="r">${mf==null?'–':pctS(mf)}</td><td class="r">${hd.length}</td><td class="r">${ph==null?'–':ph.toFixed(0)+'%'}</td></tr>`;};
+ document.getElementById('gates').innerHTML=`<div class="scroll"><table><tr><th>關卡</th><th class="r">跌破次數</th><th class="r">之後變熊市</th><th class="r">6 個月內創新高</th><th class="r">之後中位再跌</th><th class="r">沒跌破</th><th class="r">沒跌破也變熊市</th></tr>${gRow('週收破 60 週均線',g1)}${gRow('月收破 20 月均線',g2)}</table></div><p class="note" style="margin:8px 0 0;">「之後變熊市」和「沒跌破也變熊市」差距越大，這道關卡越有分辨力。只計已結束（已創新高）的回檔，且跌破當下還沒到熊市門檻。</p>`;
+ // episodes table
+ const lab=r=>r.oc.cls?`<span class="tag" style="background:${COL[r.oc.cls]}">${r.oc.cls==='T'?'雙頂':r.oc.cls}</span>`:(r.an.a>=0?'進行中':`<span style="color:var(--text-muted)">${r.an.why}</span>`);
+ document.getElementById('eps').innerHTML=`<table><tr><th>高點</th><th class="r">最大跌幅</th><th>「像現在」那天</th><th>結果</th><th class="r">幾個交易日後</th><th>創新高</th></tr>`+rows.slice().reverse().map(r=>`<tr><td>${dstr(t[r.e.pk])}<br><span class="num" style="color:var(--text-muted)">${fmtN(c[r.e.pk])}</span></td><td class="r">${pctS(r.e.dd)}</td><td>${r.an.a>=0?dstr(t[r.an.a])+'<br><span class="num" style="color:var(--text-muted)">'+pctS(r.an.ddAt)+'・反彈 '+pctS(r.an.bounce)+'</span>':'–'}</td><td>${lab(r)}</td><td class="r">${r.oc.days!=null?r.oc.days:'–'}</td><td>${r.e.rec!=null?dstr(t[r.e.rec]):'尚未'}</td></tr>`).join('')+`</table>`;
+}
+async function start(){
+ const s=document.getElementById('status');s.textContent=`正在抓 ${LBL[IDX]} 完整日線…`;
+ try{await load(IDX);render();}catch(e){s.innerHTML=`<span style="color:var(--text-danger)">無法取得資料：${e.message}。這個頁面需要放在網站上開（使用 /api/proxy）。</span>`;}
+}
+const ix=document.getElementById('idx');
+[['NDX','Nasdaq 100（科技100）'],['SPX','S&P 500（樣本較多）']].forEach(([k,l])=>{const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{IDX=k;[...ix.children].forEach(x=>x.classList.toggle('on',x.dataset.k===IDX));start();};ix.appendChild(b);});
+ix.children[0].classList.add('on');
+document.querySelectorAll('.params input').forEach(i=>i.addEventListener('change',render));
+start();
+</script>
+</body>
+</html>

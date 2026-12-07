@@ -30,7 +30,7 @@ input[type=range]{accent-color:#378ADD;}
 </head>
 <body>
 <div class="wrap">
-<div class="hd"><h1>S&P 500／Nasdaq 100 劇本推演</h1><a href="/">← 回首頁</a></div>
+<div class="hd"><h1>S&P 500／Nasdaq 100 劇本推演</h1><a href="/">← 回首頁</a><a href="/backtest-ndx.html">歷史回測校準 →</a></div>
 <p class="sub">五種劇本・關卡・趨勢線。頁面開著時每小時自動向 Yahoo Finance 抓最新價（經本站 /api/proxy），並對照關卡與劇本。</p>
 <div id="live"></div>
 <h2 class="sr-only">S&P 500 與 Nasdaq 100 劇本圖表，含即時價格。</h2>
@@ -83,6 +83,7 @@ D:{n:'D 直接破底',p:6,c:'#6a4ce2',d:'2 3',pts:[[1,7250],[2,7350],[3,7000],[4
 const KEYS=Object.keys(S),SHORT={A:'A',B:'B',C:'C',T:'雙頂',D:'D'};
 const V={S0:[26,46,16,6,6],DU:[18,38,18,4,22],DU2:[10,32,20,4,34],DO:[28,47,19,6,0],DCF:[0,5,20,5,70],PASS:[55,25,3,15,2],BET:[15,52,25,5,3],NKB:[3,40,40,7,10],REV:[0,10,45,5,40],BOX:[12,62,20,4,2],AH:[70,20,1,8,1],REV2:[0,8,72,7,13],ACF:[85,10,1,4,0],BCF:[8,82,6,3,1],TCF:[0,10,20,60,10],BBO:[6,92,1,1,0]};
 const VN={S0:'起始',DU:'D 升溫',DU2:'D 升溫（破頸線）',DO:'D 刪除',DCF:'D 確認',PASS:'過第一關',BET:'兩關之間',NKB:'破頸線・守中期線',REV:'月線反轉',BOX:'箱型成形',AH:'第一關轉支撐',REV2:'頭肩頂確認',ACF:'A 確認',BCF:'B 確認',TCF:'雙頂確認',BBO:'B 突破'};
+let CALIB=null;try{const c=JSON.parse(localStorage.getItem('scenarioCalib')||'null');if(c&&Array.isArray(c.v)&&c.v.length===5&&Math.abs(c.v.reduce((x,y)=>x+y,0)-100)<=1){CALIB=c;V.S0=c.v.slice();['A','B','C','T','D'].forEach((k,j)=>S[k].p=c.v[j]);}}catch(e){}
 const SW=[
 {d:'2026-12-31',t:'週收 vs 週 MA60 7,189（短期線 ≈{S} 同區）',lv:[7189],f:(v,s,m)=>v<7189?'DU':'DO'},
 {d:'2027-01-08',t:'週收 vs 頸線 6,950（中期線 ≈{M} 在下方）',lv:[6950],f:(v,s,m)=>v<6950?'DU2':null},
@@ -613,7 +614,7 @@ function draw(){
  if(mode==='M'){ov.push('粗線與空心大圓點為月 K 收盤（實際值）');if(LAY.ow)ov.push('中等線加實心點為每週收盤');if(LAY.od)ov.push('最細的線為每天收盤');}
  else if(mode==='W'){if(LAY.od)ov.push('疊日線：中等線加圓點為每天收盤');if(LAY.od||LAY.o1||LAY.o4)ov.push('空心大圓點為週收盤');}
  document.getElementById('malg').textContent=(sg?'均線單選用固定色（MA5 黃、MA10 紫、MA20 綠、MA60 灰）':'均線多選用劇本色，線型區分週期')+(ov.length?'。'+ov.join('；'):'');
- document.getElementById('ft').textContent=(IDX==='SPX'?'S&P 500 月線歷史：2025/12–2026/11 為實際月收（逐月查證），更早為近似值。週線 10–11 月已依實際收盤校正。趨勢線：短期 6,964（年化 22%）、中期 6,482（17%）、長期 4,624（11%）。':'Nasdaq 100 月線歷史與月均線用 NDX 自己的實際月收（2025/12–2026/11 逐月查證，更早為近似值）。週線、日線、小時線的模型線與未來路徑由 S&P 換算（上漲 β 1.9、下跌 β 1.3）；黑色「實際」線是 NDX 本身的報價。趨勢線：短期 25,256（年化 27%）、中期 24,057（23%）、長期 20,719（18%）。劇本機率與轉換點以 S&P 500 判定。')+' 模型基準日為 12/4，之後的彩色路徑為模擬、機率為主觀設定；黑線是實際走勢，可直接對照哪條劇本較貼近。';
+ document.getElementById('ft').textContent=(IDX==='SPX'?'S&P 500 月線歷史：2025/12–2026/11 為實際月收（逐月查證），更早為近似值。週線 10–11 月已依實際收盤校正。趨勢線：短期 6,964（年化 22%）、中期 6,482（17%）、長期 4,624（11%）。':'Nasdaq 100 月線歷史與月均線用 NDX 自己的實際月收（2025/12–2026/11 逐月查證，更早為近似值）。週線、日線、小時線的模型線與未來路徑由 S&P 換算（上漲 β 1.9、下跌 β 1.3）；黑色「實際」線是 NDX 本身的報價。趨勢線：短期 25,256（年化 27%）、中期 24,057（23%）、長期 20,719（18%）。劇本機率與轉換點以 S&P 500 判定。')+(CALIB?` 起始機率已依歷史回測校準（${CALIB.src}，${CALIB.n} 次樣本）：A ${CALIB.v[0]}%、B ${CALIB.v[1]}%、C ${CALIB.v[2]}%、雙頂 ${CALIB.v[3]}%、D ${CALIB.v[4]}%；轉換點之後的機率組仍為主觀設定。`:' 起始機率為主觀設定，可到「歷史回測校準」頁用回測結果取代。')+' 模型基準日為 12/4，之後的彩色路徑為模擬；黑線是實際走勢，可直接對照哪條劇本較貼近。';
  document.querySelectorAll('#idx button').forEach(b=>{const on=b.dataset.x===IDX;b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';b.style.borderColor=on?'var(--border-strong)':'';});
  document.querySelectorAll('#btns button').forEach(b=>{const k=b.dataset.k;const on=k==='ALL'?SEL.size===KEYS.length:SEL.has(k);b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';b.style.opacity=on?'1':'0.55';});
  document.querySelectorAll('#mode button').forEach(b=>{const on=b.dataset.m===mode;b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';});
