@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>半導體／科技100／S&P 相對強弱檢驗 — Stock Analyzer</title>
+<style>
+:root{--text-primary:#1a1a18;--text-secondary:#5f5e5a;--text-muted:#888780;--text-success:#2f7d32;--text-danger:#c62828;--text-warning:#7a5200;--text-accent:#185fa5;--bg-neutral:#ecebe4;--surface-0:#e3e2da;--surface-1:#ffffff;--border:rgba(0,0,0,.10);--border-strong:rgba(0,0,0,.28);--radius:8px;--page:#f5f4ef;}
+@media (prefers-color-scheme:dark){:root{--text-primary:#ecebe6;--text-secondary:#b4b2a9;--text-muted:#8a8880;--text-success:#7bc47f;--text-danger:#ef8a80;--text-warning:#f2c66d;--text-accent:#7fb3ea;--bg-neutral:#2b2b28;--surface-0:#3a3a36;--surface-1:#1d1d1b;--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.32);--page:#161615;}}
+*{box-sizing:border-box;}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif;font-size:14px;background:var(--page);color:var(--text-primary);}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px 48px;}
+h1{font-size:18px;margin:0;}
+h2{font-size:15px;margin:1.25rem 0 0.4rem;}
+.sub{font-size:12px;color:var(--text-muted);margin:4px 0 12px;line-height:1.6;}
+a{color:#378ADD;text-decoration:none;font-size:12px;}
+.box{background:var(--surface-1);border:0.5px solid var(--border);border-radius:var(--radius);padding:0.75rem 1rem;margin:0 0 0.75rem;}
+.note{font-size:12px;color:var(--text-secondary);line-height:1.6;}
+button{font-family:inherit;font-size:13px;color:var(--text-primary);background:transparent;border:0.5px solid var(--border-strong);border-radius:var(--radius);cursor:pointer;padding:4px 12px;}
+button.on{background:var(--bg-neutral);font-weight:600;}
+input[type=number]{width:60px;font-family:inherit;font-size:13px;padding:2px 4px;border:0.5px solid var(--border-strong);border-radius:6px;background:var(--surface-1);color:var(--text-primary);}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th,td{padding:5px 4px;text-align:left;border-top:0.5px solid var(--border);vertical-align:top;}
+th{color:var(--text-secondary);font-weight:500;}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;}
+.params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:12px;}
+.params label{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.scroll{overflow-x:auto;}
+.up{color:var(--text-success);}.dn{color:var(--text-danger);}
+.big{font-size:13px;line-height:1.7;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;"><h1>半導體／科技100／S&P 相對強弱檢驗</h1><a href="/scenarios.html">← 劇本推演</a><a href="/backtest-ndx.html">起始機率回測</a></div>
+<p class="sub">用費城半導體（^SOX）、Nasdaq 100（^NDX）、S&P 500（^GSPC）的完整歷史（共同資料從 1994 年起），檢驗兩件事：① 大盤做頭時，誰先見頂？② 相對強弱轉弱之後，大盤接下來大跌的機率有沒有比平常高？資料來源 Yahoo Finance，以週收盤計算。</p>
+
+<div id="status" class="box note">載入中…</div>
+
+<div class="box">
+<div style="font-size:13px;font-weight:600;margin-bottom:6px;">參數</div>
+<div class="params">
+<label>相對強弱均線（週）<input type="number" id="p_ma" value="26" step="1"></label>
+<label>訊號冷卻期（週）<input type="number" id="p_cd" value="13" step="1"></label>
+<label>往後觀察（週）<input type="number" id="p_fw" value="26" step="1"></label>
+<label>回檔門檻（%）<input type="number" id="p_dd" value="10" step="1"></label>
+<label>頭部搜尋範圍：前後幾週<input type="number" id="p_lb" value="26" step="1"></label>
+<label>大跌門檻（%）<input type="number" id="p_dd2" value="20" step="1"></label>
+</div>
+</div>
+
+<h2>目前狀態</h2>
+<div id="now" class="box"></div>
+
+<h2>1. 做頭時誰先見頂</h2>
+<p class="note" style="margin:0 0 6px;">每一段 ≥回檔門檻 的回檔，找出被檢驗指數在大盤高點前後 N 週內（且不超過大盤回到新高那週）的最高點，算它比大盤早幾週見頂。正數＝較早見頂（領先），負數＝較晚。</p>
+<div id="lead" class="box"></div>
+
+<h2>2. 相對強弱轉弱後，大盤跌的機率</h2>
+<p class="note" style="margin:0 0 6px;">訊號：相對強弱（兩個指數的比值）週收跌破自己的均線。對照「任一週」的平常機率，倍數 &gt;1 代表訊號有預警效果。</p>
+<div id="sig" class="box scroll"></div>
+
+<h2>3. 各段回檔明細</h2>
+<div id="eps" class="box scroll"></div>
+
+<p class="note">注意：S&P 自 1994 年以來 ≥10% 的回檔約十幾次，樣本不多；相對強弱訊號也常出現假訊號，請搭配倍數和次數一起看。僅供研究，不構成投資建議。</p>
+</div>
+<script>
+const SY={SOX:'^SOX',NDX:'^NDX',SPX:'^GSPC'},NM={SOX:'費城半導體',NDX:'Nasdaq 100',SPX:'S&P 500'};
+const RATIOS=[['SOX','NDX'],['NDX','SPX'],['SOX','SPX']];
+const RAW={};let W=null;
+const fmtN=v=>Math.round(v).toLocaleString('en-US');
+const pctS=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
+const etDate=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+const P=()=>({MA:+id('p_ma').value,CD:+id('p_cd').value,FW:+id('p_fw').value,DD:+id('p_dd').value/100,LB:+id('p_lb').value,DD2:+id('p_dd2').value/100});
+function id(x){return document.getElementById(x);}
+async function load(k){
+ const now=Math.floor(Date.now()/1000);
+ const url=`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(SY[k])}?period1=0&period2=${now}&interval=1d`;
+ const r=await fetch('/api/proxy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+ if(!r.ok)throw new Error(`${NM[k]} HTTP ${r.status}`);
+ const j=await r.json();const res=j&&j.chart&&j.chart.result&&j.chart.result[0];if(!res)throw new Error(`${NM[k]} 沒有資料`);
+ const ts=res.timestamp||[],cl=(res.indicators.quote[0]||{}).close||[];const m={};
+ for(let i=0;i<ts.length;i++)if(cl[i]!=null&&cl[i]>0)m[etDate(ts[i]*1000)]=cl[i];
+ return m;
+}
+function weekly(){
+ const dates=Object.keys(RAW.SPX).filter(d=>RAW.NDX[d]!=null&&RAW.SOX[d]!=null).sort();
+ const wk=[];let lastKey=null;
+ dates.forEach(d=>{const t=Date.parse(d+'T00:00:00Z');const dow=(new Date(t).getUTCDay()+6)%7;const key=t-dow*864e5;const row={d,SOX:RAW.SOX[d],NDX:RAW.NDX[d],SPX:RAW.SPX[d]};if(key!==lastKey){wk.push(row);lastKey=key;}else wk[wk.length-1]=row;});
+ return wk;
+}
+const sma=(a,n)=>{const o=[];let s=0;for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];o.push(i>=n-1?s/n:null);}return o;};
+const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y);const m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+function episodes(c,th){const E=[];let pk=0,tr=0;for(let i=1;i<c.length;i++){if(c[i]>c[pk]){if(c[tr]/c[pk]-1<=-th)E.push({pk,tr,rec:i});pk=i;tr=i;}else if(c[i]<c[tr])tr=i;}if(c[tr]/c[pk]-1<=-th)E.push({pk,tr,rec:null});return E;}
+function argmax(a,lo,hi){let b=-1;for(let i=Math.max(0,lo);i<=Math.min(a.length-1,hi);i++)if(b<0||a[i]>a[b])b=i;return b;}
+
+function render(){
+ if(!W)return;const p=P(),n=W.length;
+ const col=k=>W.map(r=>r[k]);
+ const C={SOX:col('SOX'),NDX:col('NDX'),SPX:col('SPX')};
+ const R={};RATIOS.forEach(([a,b])=>{const k=a+'/'+b;R[k]=W.map(r=>r[a]/r[b]);});
+ // status
+ id('status').innerHTML=`共同資料 ${W[0].d} – ${W[n-1].d}，${n.toLocaleString()} 週。`;
+ // now
+ let h='<table><tr><th>指數</th><th class="r">最新</th><th class="r">距歷史高點</th><th>高點日期</th></tr>';
+ ['SOX','NDX','SPX'].forEach(k=>{const a=C[k];const im=argmax(a,0,n-1);h+=`<tr><td>${NM[k]}</td><td class="r">${fmtN(a[n-1])}</td><td class="r ${a[n-1]<a[im]?'dn':''}">${pctS(a[n-1]/a[im]-1)}</td><td>${W[im].d}</td></tr>`;});
+ h+='</table><table style="margin-top:8px;"><tr><th>相對強弱</th><th class="r">vs 均線</th><th class="r">距 52 週高點</th><th>最近一次穿越</th></tr>';
+ RATIOS.forEach(([a,b])=>{const k=a+'/'+b,r=R[k],m=sma(r,p.MA);const above=r[n-1]>=m[n-1];let j=n-1;while(j>0&&m[j-1]!=null&&(r[j-1]>=m[j-1])===above)j--;const hi52=Math.max(...r.slice(Math.max(0,n-52)));
+  h+=`<tr><td>${NM[a]}／${NM[b]}</td><td class="r ${above?'up':'dn'}">${above?'在上':'跌破'} ${pctS(r[n-1]/m[n-1]-1)}</td><td class="r">${pctS(r[n-1]/hi52-1)}</td><td>${above?'站上':'跌破'}於 ${W[j].d}（${n-1-j} 週前）</td></tr>`;});
+ h+='</table>';
+ id('now').innerHTML=h;
+ // lead
+ const leadRows=[];
+ const anchorE={SPX:episodes(C.SPX,p.DD),NDX:episodes(C.NDX,p.DD)};
+ const leadSet=[['SPX','NDX'],['SPX','SOX'],['NDX','SOX']];
+ const sumL=[];
+ leadSet.forEach(([anc,x])=>{const L=[];anchorE[anc].forEach(e=>{if(e.pk<p.LB)return;const ix=argmax(C[x],e.pk-p.LB,Math.min(e.rec==null?n-1:e.rec-1,e.pk+p.LB));L.push(e.pk-ix);});
+  const led=L.filter(v=>v>=2).length,lag=L.filter(v=>v<=-2).length;sumL.push({anc,x,L,led,lag,same:L.length-led-lag,md:med(L)});});
+ h=`<table><tr><th>誰相對誰</th><th class="r">回檔次數</th><th class="r">較早見頂</th><th class="r">差不多（±1 週）</th><th class="r">較晚</th><th class="r">中位領先</th></tr>`+sumL.map(s=>`<tr><td>${NM[s.x]} vs ${NM[s.anc]}</td><td class="r">${s.L.length}</td><td class="r"><b>${s.led}</b></td><td class="r">${s.same}</td><td class="r">${s.lag}</td><td class="r">${s.md==null?'–':(s.md>0?'+':'')+s.md+' 週'}</td></tr>`).join('')+`</table><p class="note" style="margin:8px 0 0;">「較早見頂」次數明顯多於「較晚」，且中位領先為正，才算真的領先。</p>`;
+ id('lead').innerHTML=h;
+ // signals
+ const tg=['SPX','NDX'];
+ const fwdDD=(a,t,F)=>{let mn=a[t];for(let k=t+1;k<=Math.min(a.length-1,t+F);k++)if(a[k]<mn)mn=a[k];return mn/a[t]-1;};
+ const base={};tg.forEach(T=>{const a=C[T];let c1=0,c2=0,m=0;const rets=[];for(let t=0;t+p.FW<n;t++){const d=fwdDD(a,t,p.FW);m++;if(d<=-p.DD)c1++;if(d<=-p.DD2)c2++;rets.push(a[t+p.FW]/a[t]-1);}base[T]={p1:c1/m,p2:c2/m,mr:med(rets)};});
+ let rows='';
+ RATIOS.forEach(([a,b])=>{const k=a+'/'+b,r=R[k],m=sma(r,p.MA);const sg=[];let last=-1e9;for(let t=1;t<n;t++){if(m[t]==null||m[t-1]==null)continue;if(r[t]<m[t]&&r[t-1]>=m[t-1]&&t-last>=p.CD){sg.push(t);last=t;}}
+  tg.forEach(T=>{const a2=C[T];const done=sg.filter(t=>t+p.FW<n);const d=done.map(t=>fwdDD(a2,t,p.FW));const p1=d.length?d.filter(x=>x<=-p.DD).length/d.length:null,p2=d.length?d.filter(x=>x<=-p.DD2).length/d.length:null,mr=med(done.map(t=>a2[t+p.FW]/a2[t]-1));
+   const lift=p1!=null&&base[T].p1>0?p1/base[T].p1:null;
+   rows+=`<tr><td>${NM[a]}／${NM[b]} 轉弱</td><td>${NM[T]}</td><td class="r">${done.length}</td><td class="r"><b>${p1==null?'–':(p1*100).toFixed(0)+'%'}</b></td><td class="r">${(base[T].p1*100).toFixed(0)}%</td><td class="r ${lift!=null&&lift>=1.3?'dn':''}"><b>${lift==null?'–':lift.toFixed(2)+'×'}</b></td><td class="r">${p2==null?'–':(p2*100).toFixed(0)+'%'}／${(base[T].p2*100).toFixed(0)}%</td><td class="r">${mr==null?'–':pctS(mr)}／${pctS(base[T].mr)}</td></tr>`;});});
+ id('sig').innerHTML=`<table><tr><th>訊號</th><th>看哪個指數</th><th class="r">次數</th><th class="r">之後回檔 ≥${(p.DD*100).toFixed(0)}%</th><th class="r">平常</th><th class="r">倍數</th><th class="r">≥${(p.DD2*100).toFixed(0)}%：訊號／平常</th><th class="r">${p.FW} 週報酬中位：訊號／平常</th></tr>${rows}</table><p class="note" style="margin:8px 0 0;">「之後回檔」＝訊號後 ${p.FW} 週內，從訊號當週收盤算起的最大跌幅。倍數 ≥1.3 標紅。</p>`;
+ // episodes detail (SPX anchor)
+ id('eps').innerHTML=`<table><tr><th>S&P 高點週</th><th class="r">S&P 最大跌幅</th><th class="r">Nasdaq 100 領先</th><th class="r">費半領先</th><th class="r">費半 vs NDX</th></tr>`+anchorE.SPX.filter(e=>e.pk>=p.LB).slice().reverse().map(e=>{const hiW=Math.min(e.rec==null?n-1:e.rec-1,e.pk+p.LB),iN=argmax(C.NDX,e.pk-p.LB,hiW),iS=argmax(C.SOX,e.pk-p.LB,hiW);const f=v=>`<span class="${v>=2?'up':v<=-2?'dn':''}">${v>0?'+':''}${v} 週</span>`;return `<tr><td>${W[e.pk].d}${e.rec==null?'（進行中）':''}</td><td class="r">${pctS(C.SPX[e.tr]/C.SPX[e.pk]-1)}</td><td class="r">${f(e.pk-iN)}</td><td class="r">${f(e.pk-iS)}</td><td class="r">${f(iN-iS)}</td></tr>`;}).join('')+`</table><p class="note" style="margin:8px 0 0;">綠色＝比 S&P（或 NDX）至少早 2 週見頂，紅色＝晚 2 週以上。</p>`;
+}
+async function start(){
+ try{
+  id('status').textContent='正在抓三個指數的完整日線…';
+  const [a,b,c]=await Promise.all([load('SOX'),load('NDX'),load('SPX')]);RAW.SOX=a;RAW.NDX=b;RAW.SPX=c;
+  W=weekly();if(W.length<200)throw new Error('共同資料太少');render();
+ }catch(e){id('status').innerHTML=`<span class="dn">無法取得資料：${e.message}。這個頁面需要放在網站上開（使用 /api/proxy）。</span>`;}
+}
+document.querySelectorAll('.params input').forEach(i=>i.addEventListener('change',render));
+start();
+</script>
+</body>
+</html>
