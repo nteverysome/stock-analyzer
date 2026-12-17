@@ -321,7 +321,9 @@ function patSvg(xf,Y){
    if(g.ext&&iE>g.b[0]){const ve=lineAt(g.a,g.b,iE);s+=`<line x1="${x2}" y1="${Y(cv(g.b[1]))}" x2="${xf(iE)}" y2="${Y(cv(ve))}" stroke="${col}" stroke-width="${p.thin?1:1.3}" stroke-dasharray="5 3" opacity="0.7"/>`;}
    if(lx==null||g.a[0]<lx){lx=g.a[0];ly=g.a[1];}});
   if(lx!=null)s+=`<text class="ts" x="${xf(lx)+2}" y="${Y(cv(ly))-6}" style="fill:${col};font-weight:600;">${p.name}</text>`;
-  if(p.target!=null){const yt=Y(cv(p.target)),xa=xf(Math.max(0,NOW-2)),xb=xf(iE);s+=`<line x1="${xa}" y1="${yt}" x2="${xb}" y2="${yt}" stroke="${col}" stroke-width="1" stroke-dasharray="1 3"/><text class="ts" x="${Math.min(xb,326)}" y="${yt-4}" text-anchor="end" style="fill:${col};">${p.name}目標 ${fmtN(p.target)}</text>`;}
+  if(p.target!=null){const yt=Y(cv(p.target)),xa=xf(Math.max(0,NOW-2)),xb=xf(iE),tx=Math.min(xb,326);
+   if(yt<44||yt>224){const up=yt<44,ye=up?48:218;s+=`<text class="ts" x="${tx}" y="${ye}" text-anchor="end" style="fill:${col};font-weight:600;">${up?'↑':'↓'} ${p.name}目標 ${fmtN(p.target)}（圖外）</text>`;}
+   else s+=`<line x1="${xa}" y1="${yt}" x2="${xb}" y2="${yt}" stroke="${col}" stroke-width="1" stroke-dasharray="1 3"/><text class="ts" x="${tx}" y="${yt-4}" text-anchor="end" style="fill:${col};">${p.name}目標 ${fmtN(p.target)}</text>`;}
  });
  return s;
 }
