@@ -66,6 +66,7 @@ input[type=range]{accent-color:#378ADD;}
 <button id="zin" aria-label="放大，看更細" style="padding:4px 10px;"><i class="ti ti-zoom-in" aria-hidden="true"></i></button>
 </span>
 </div>
+<div id="reso" style="margin:0 0 6px;"></div>
 <svg id="ch" viewBox="0 0 400 300" width="100%" role="img" aria-label="劇本路徑圖，含趨勢線與實際價格，可雙指縮放與左右滑動" style="touch-action:pan-y;user-select:none;-webkit-user-select:none;"></svg>
 <p id="hint" style="font-size:11px;color:var(--text-muted);margin:2px 0 0;text-align:center;"></p>
 <div id="tb" style="margin-top:0.5rem;font-size:13px;"></div>
@@ -101,8 +102,8 @@ const MHP=[[-48,3714],[-42,4298],[-37,4766],[-36,4516],[-31,3785],[-28,3586],[-2
 const MHN=[[-48,12925],[-42,14554],[-37,16320],[-36,14930],[-31,11504],[-28,10971],[-25,10940],[-19,15179],[-18,15758],[-15,14409],[-13,16826],[-10,18255],[-9,17441],[-7,19683],[-4,20061],[-1,21012],[0,21478],[1,20885],[2,19279],[3,19571],[4,21341],[5,22679],[6,23218],[7,23415],[8,24680],[9,25858],[10,25435],[11,25250],[12,25555],[13,24967],[14,23740],[15,27443],[16,30325],[17,30094],[18,28106],[19,29525],[20,30407],[21,28385],[22,27065]];
 const MAC={5:'#f2a600',10:'#9887ef',20:'#0aac23',60:'#888780'},MAD={5:'1 3',10:'3 3',20:'7 3',60:'14 4'},ACT={5:7291.6,10:7487.2,20:7572.1,60:7189.4},MACT={5:7514.5,10:7384.3,20:6986.7,60:5488.1};
 let SHOW={5:false,10:false,20:true,60:true};
-let LAY={live:true,pat:true,orig:true,tl:true,ow:true,od:true,o4:false,o1:false,zone:true,sw:true,sig:true,step:true};
-const LAYN={live:'實際價格',pat:'技術型態',orig:'原始劇本（12/4）',tl:'趨勢線',ow:'疊 週線',od:'疊 日線',o4:'疊 4H',o1:'疊 1H',zone:'關卡區',sw:'轉換點 ◆',sig:'早期訊號 ▲▼',step:'步驟編號'};
+let LAY={live:true,pat:true,ctx:false,orig:true,tl:true,ow:true,od:true,o4:false,o1:false,zone:true,sw:true,sig:true,step:true};
+const LAYN={live:'實際價格',pat:'技術型態',ctx:'大一級關鍵線',orig:'原始劇本（12/4）',tl:'趨勢線',ow:'疊 週線',od:'疊 日線',o4:'疊 4H',o1:'疊 1H',zone:'關卡區',sw:'轉換點 ◆',sig:'早期訊號 ▲▼',step:'步驟編號'};
 const HOL={'2026-11-26':'感恩節','2026-12-25':'聖誕節','2027-01-01':'元旦','2027-01-18':'馬丁路德金恩日','2027-02-15':'總統日','2027-03-26':'耶穌受難日','2027-05-31':'陣亡將士紀念日'};
 const FUT={'2026-12-10':'ES／NQ 轉倉 12→3 月','2026-12-18':'12 月合約到期・四巫日','2027-03-11':'ES／NQ 轉倉 3→6 月','2027-03-19':'3 月合約到期・四巫日'};
 const SIG={'7570':['A 升溫','A 降溫'],'7189':['D 降溫','D 升溫'],'6990':['回到 A/B','月線反轉升溫'],M:['收復中期線','跌破中期線（C/D 升溫）']};
@@ -366,11 +367,15 @@ function candleSvg(F,X,Y,step,cv){
  const lb=F[F.length-1];s+=`<text class="ts" x="${Math.min(X(lb.q)+5,318).toFixed(1)}" y="${(Y(cv(lb.c))-8).toFixed(1)}" style="fill:var(--text-primary);font-weight:600;">實際</text>`;
  return s;
 }
+const REVN=/雙頂|雙底|頭肩/,STS={'確認':3,'向上突破':3,'向下跌破':3,'成形':2,'候選':1};
+function pickMain(list){let best=null,bs=-1;(list||[]).forEach(p=>{if(p.thin||!(p.st in STS))return;const sc=(REVN.test(p.name)?30:/旗/.test(p.name)?20:10)+STS[p.st];if(sc>bs){bs=sc;best=p;}});return best;}
 function patSvg(list,xf,Y,iE,iT,ctx){
- if(!LAY.pat||!list||!list.length)return '';const cv=v=>IDX==='SPX'?v:txNi(v);let s='';
+ if(!LAY.pat||!list||!list.length)return '';if(ctx&&!LAY.ctx)return '';const cv=v=>IDX==='SPX'?v:txNi(v);let s='';
+ const main=pickMain(list);
+ if(ctx){if(!main)return '';const ks=main.segs.filter(g=>g.key);if(!ks.length)return '';const g=ks.map(g=>({g,d:Math.abs(lineAt(g.a,g.b,iE)-main.cNow)})).sort((a,b)=>a.d-b.d)[0].g,ve=lineAt(g.a,g.b,iE),x2=xf(iE);
+  return `<line x1="${xf(g.a[0])}" y1="${Y(cv(g.a[1]))}" x2="${x2}" y2="${Y(cv(ve))}" stroke="#888780" stroke-width="1.2" stroke-dasharray="7 3" opacity="0.85"/><text class="ts" x="${Math.min(x2,326)}" y="${Y(cv(ve))-4}" text-anchor="end" style="fill:#888780;">${LVN[main.lvl]}線${main.name}${g.kn} ${fmtN(ve)}</text>`;}
+ list=list.filter(p=>p===main||p.thin);
  list.forEach(p=>{
-  if(ctx){if(p.thin||['失敗','達標'].includes(p.st))return;
-   p.segs.filter(g=>g.key).forEach(g=>{const ve=lineAt(g.a,g.b,iE),x2=xf(iE);s+=`<line x1="${xf(g.a[0])}" y1="${Y(cv(g.a[1]))}" x2="${x2}" y2="${Y(cv(ve))}" stroke="#888780" stroke-width="1.1" stroke-dasharray="7 3" opacity="0.8"/><text class="ts" x="${Math.min(x2,326)}" y="${Y(cv(ve))-4}" text-anchor="end" style="fill:#888780;">${LVN[p.lvl]}線${p.name}${g.kn} ${fmtN(ve)}</text>`;});return;}
   const fail=p.st==='失敗',cand=p.st==='候選',col=fail?'#888780':PCOL[p.kind],op=fail?0.5:cand?0.75:0.95;let lx=null,ly=null;
   p.segs.forEach(g=>{const x1=xf(g.a[0]),x2=xf(g.b[0]);const da=g.dash||(cand?'4 3':'');s+=`<line x1="${x1}" y1="${Y(cv(g.a[1]))}" x2="${x2}" y2="${Y(cv(g.b[1]))}" stroke="${col}" stroke-width="${g.w||(p.thin?1:1.5)}" ${da?`stroke-dasharray="${da}"`:''} opacity="${p.thin?0.7:op}"/>`;
    if(g.ext&&iE>g.b[0]){const ve=lineAt(g.a,g.b,iE);s+=`<line x1="${x2}" y1="${Y(cv(g.b[1]))}" x2="${xf(iE)}" y2="${Y(cv(ve))}" stroke="${col}" stroke-width="${p.thin?1:1.2}" stroke-dasharray="5 3" opacity="${fail?0.4:0.65}"/>`;}
@@ -383,6 +388,21 @@ function patSvg(list,xf,Y,iE,iT,ctx){
    else s+=`<line x1="${xa}" y1="${yt}" x2="${xb}" y2="${yt}" stroke="${col}" stroke-width="1" stroke-dasharray="1 3"/><text class="ts" x="${tx}" y="${yt-4}" text-anchor="end" style="fill:${col};">${p.name}目標 ${fmtN(p.target)}${hit?'（已達標）':''}</text>`;}
  });
  return s;
+}
+function dirOf(p){if(!p)return['中性','var(--text-muted)',0];const st=p.st;
+ if(st==='向上突破')return['偏多','var(--text-success)',1];if(st==='向下跌破')return['偏空','var(--text-danger)',-1];
+ if(p.kind==='neutral')return['中性・整理','var(--text-muted)',0];const b=p.kind==='bull';
+ if(st==='候選')return[b?'觀察（可能轉多）':'觀察（可能轉空）','var(--text-warning)',0];
+ if(st==='成形')return[b?'偏多（待確認）':'偏空（待確認）',b?'var(--text-success)':'var(--text-danger)',b?0.5:-0.5];
+ return[b?'偏多':'偏空',b?'var(--text-success)':'var(--text-danger)',b?1:-1];}
+function resoHtml(){
+ if(!LAY.pat||!MODELS[IDX]||!MODELS[IDX].live)return '';
+ const cur=LVM[mode];let sum=0,nb=0,ns=0;
+ const rows=['M','W','D','Q'].map(lv=>{const m=pickMain(PL[IDX][lv]),[dt,dc,dv]=dirOf(m);sum+=dv;if(dv>0)nb++;if(dv<0)ns++;
+  const key=m?(m.neck!=null?m.neck:(m.st==='向下跌破'?m.dn:m.up)):null,kd=key!=null&&m?((m.cNow/key-1)*100):null;
+  return `<tr data-lv="${lv}" style="cursor:pointer;${lv===cur?'background:var(--bg-neutral);font-weight:600;':''}"><td style="padding:4px 6px;">${LVF[lv]}</td><td style="padding:4px 6px;color:${dc};">${dt}</td><td style="padding:4px 6px;">${m?m.name+'（'+m.st+'）':'無明顯型態'}</td><td style="padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;">${key!=null?fmtN(key)+`<span style="color:var(--text-muted);font-weight:400;"> ${kd>=0?'+':''}${kd.toFixed(1)}%</span>`:'–'}</td></tr>`;}).join('');
+ const vd=nb>=3?['多級別共振偏多','var(--text-success)']:ns>=3?['多級別共振偏空','var(--text-danger)']:(nb&&ns)?['級別方向分歧：大小級別打架，宜觀望或縮小部位','var(--text-warning)']:['沒有明確共振','var(--text-muted)'];
+ return `<div style="font-size:12px;border:0.5px solid var(--border);border-radius:var(--radius);overflow:hidden;"><table style="width:100%;border-collapse:collapse;"><tr style="color:var(--text-secondary);"><td style="padding:4px 6px;">級別</td><td style="padding:4px 6px;">方向</td><td style="padding:4px 6px;">主要型態</td><td style="padding:4px 6px;text-align:right;">關鍵價／距離</td></tr>${rows}</table><div style="padding:4px 6px;border-top:0.5px solid var(--border);color:${vd[1]};font-weight:600;">${vd[0]}<span style="color:var(--text-muted);font-weight:400;">・點一行切換到該級別</span></div></div>`;
 }
 function patDesc(p){
  const d=v=>{const x=p.cNow/v-1;return(x>=0?'在上 +':'在下 ')+(x*100).toFixed(1)+'%';},bull=p.kind==='bull';
@@ -400,10 +420,10 @@ function patListHtml(){
  const th=PTH[IDX][lv]!=null?(PTH[IDX][lv]*100).toFixed(1):'–';
  const foot=`<div style="color:var(--text-muted);margin-top:4px;">各級別用自己 K 棒的平均波幅定轉折門檻（${LVF[lv]}目前 ${th}%），只用已確認的轉折。候選＝最後一個轉折還在延伸；成形＝等待突破或跌破頸線；確認後才畫目標。${up?`圖上灰色虛線是大一級（${LVF[up]}）型態的頸線或上下緣。`:''}${lv==='Q'?'4 小時 K 棒由期貨換算。':''}</div>`;
  if(!list.length)return `<div style="margin-top:10px;padding-top:8px;border-top:0.5px solid var(--border);font-size:12px;">技術型態（${IDXN[IDX]} ${LVF[lv]}）：目前沒有辨識到明確型態。${foot}</div>`;
- return `<div style="margin-top:10px;padding-top:8px;border-top:0.5px solid var(--border);font-size:12px;"><div style="font-weight:600;margin-bottom:4px;">技術型態（${IDXN[IDX]} ${LVF[lv]}・自動辨識）</div>`+list.map(p=>{
+ return `<div style="margin-top:10px;padding-top:8px;border-top:0.5px solid var(--border);font-size:12px;"><div style="font-weight:600;margin-bottom:4px;">技術型態（${IDXN[IDX]} ${LVF[lv]}・自動辨識）</div>`+(()=>{const mn=pickMain(list),pri=list.filter(p=>p===mn||p.thin),oth=list.filter(p=>!(p===mn||p.thin));const row=p=>{
   let note='';if(!p.thin){const u=upl.find(u=>p.t0>=u.t0);if(u){note=u.kind==='neutral'||p.kind==='neutral'?`位於${LVN[up]}線「${u.name}」之內`:u.kind===p.kind?`與${LVN[up]}線「${u.name}」同向`:`與${LVN[up]}線「${u.name}」方向相反，小心`;}}
   const col=p.st==='失敗'?'#888780':PCOL[p.kind];
-  return `<div style="margin:3px 0;"><span style="color:${col};font-weight:600;">${LVN[p.lvl]}・${p.name}${p.thin?'':'（'+p.st+'）'}</span> <span style="color:var(--text-secondary);">${patDesc(p)}</span>${note?`<span style="color:var(--text-accent);">・${note}</span>`:''}</div>`;}).join('')+foot+`</div>`;
+  return `<div style="margin:3px 0;"><span style="color:${col};font-weight:600;">${LVN[p.lvl]}・${p.name}${p.thin?'':'（'+p.st+'）'}</span> <span style="color:var(--text-secondary);">${patDesc(p)}</span>${note?`<span style="color:var(--text-accent);">・${note}</span>`:''}</div>`;};return pri.map(row).join('')+(oth.length?`<details style="margin-top:2px;"><summary style="color:var(--text-muted);cursor:pointer;">其他 ${oth.length} 個型態（圖上未畫）</summary>${oth.map(row).join('')}</details>`:'');})()+foot+`</div>`;
 }
 /* ===== 技術型態結束 ===== */
 
@@ -790,6 +810,7 @@ const HINT='雙指撥開放大・捏合縮小（放到底自動換更細週期�
 let flashT=null;const flash=t=>{const h=document.getElementById('hint');h.textContent=t;h.style.color='var(--text-accent)';h.style.fontWeight='500';clearTimeout(flashT);flashT=setTimeout(()=>{h.textContent=HINT;h.style.color='';h.style.fontWeight='';},1800);};
 function draw(){
  if(!hdrag)recenter();
+ const ro=document.getElementById('reso');ro.innerHTML=resoHtml();ro.querySelectorAll('tr[data-lv]').forEach(tr=>tr.onclick=()=>{mode=tr.dataset.lv;if(mode==='Q')hi=GQ[gOf(hi)][1];draw();});
  document.getElementById('ch').innerHTML=mode==='M'?drawM():mode==='W'?drawW():mode==='D'?drawD():mode==='Q'?drawQ():drawH();card();syncSlider();
  document.getElementById('zlab').textContent=zoomLabel();
  const zinOff=Z[mode]===0&&!FINER[mode],zoutOff=Z[mode]===ZL[mode].length-1&&!COARSER[mode];
@@ -811,7 +832,7 @@ function draw(){
  document.querySelectorAll('#idx button').forEach(b=>{const on=b.dataset.x===IDX;b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';b.style.borderColor=on?'var(--border-strong)':'';});
  document.querySelectorAll('#btns button').forEach(b=>{const k=b.dataset.k;const on=k==='ALL'?SEL.size===KEYS.length:SEL.has(k);b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';b.style.opacity=on?'1':'0.55';});
  document.querySelectorAll('#mode button').forEach(b=>{const on=b.dataset.m===mode;b.style.background=on?'var(--bg-neutral)':'transparent';b.style.fontWeight=on?'500':'400';});
- document.querySelectorAll('#lays button').forEach(b=>{const n=b.dataset.n,l=b.dataset.l;const on=n?SHOW[n]:LAY[l];const na=(l==='ow'&&mode!=='M')||(l==='od'&&mode!=='W'&&mode!=='M')||(l==='o4'&&(mode==='Q'||mode==='M'))||(l==='o1'&&(mode==='H'||mode==='M'));b.style.background=on?'var(--bg-neutral)':'transparent';b.style.opacity=na?'0.3':on?'1':'0.55';
+ document.querySelectorAll('#lays button').forEach(b=>{const n=b.dataset.n,l=b.dataset.l;const on=n?SHOW[n]:LAY[l];const na=(l==='ctx'&&mode==='M')||(l==='ow'&&mode!=='M')||(l==='od'&&mode!=='W'&&mode!=='M')||(l==='o4'&&(mode==='Q'||mode==='M'))||(l==='o1'&&(mode==='H'||mode==='M'));b.style.background=on?'var(--bg-neutral)':'transparent';b.style.opacity=na?'0.3':on?'1':'0.55';
   if(n){const ln=b.querySelector('line');ln.setAttribute('stroke',sg?MAC[n]:'var(--text-secondary)');ln.setAttribute('stroke-dasharray',sg?'':MAD[n]);}});
  document.getElementById('sl').value=ci;
 }
